@@ -592,7 +592,11 @@ void HomeActivity::render(RenderLock&&) {
   }
 }
 
-void HomeActivity::onRecentBookSelected(const std::string& path) { activityManager.goToReader(path); }
+void HomeActivity::onRecentBookSelected(const std::string& path) {
+  // Fast first page: the periodic full refresh clears what Home leaves behind.
+  // "Refresh every page" keeps its full refresh.
+  activityManager.goToReader(path, /*allowFastInitialRefresh=*/SETTINGS.getRefreshFrequency() > 1);
+}
 
 void HomeActivity::onFileBrowserOpen() { activityManager.goToFileBrowser(); }
 
