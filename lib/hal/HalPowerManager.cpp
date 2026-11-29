@@ -15,7 +15,7 @@
 #include <HalFrontlight.h>
 #endif
 
-#if FREEINK_DEVICE_PICCO
+#if FREEINK_DEVICE_PICCO || FREEINK_DEVICE_X4CLASSIC
 #include <driver/gpio.h>
 #endif
 
@@ -197,6 +197,32 @@ bool HalPowerManager::holdWhileUsbPowered(HalGPIO& gpio, void (*onStatus)(bool c
     if (digitalRead(powerPin) == LOW) return true;
   }
   return false;
+}
+#endif
+
+#if FREEINK_DEVICE_X4CLASSIC
+// X4C buttons are discrete GPIOs, so any of them can wake the CPU.
+bool HalPowerManager::lightSleepUntilInput(HalGPIO& gpio, const unsigned long maxMs) const {
+  if (gpio.rawInputActive()) return false;
+  const auto& in = BoardConfig::ACTIVE.input;
+  const int8_t pins[] = {in.back, in.confirm, in.left, in.right, in.up, in.down, in.power};
+  for (const int8_t pin : pins) {
+    if (pin < 0) continue;
+    const bool activeHigh = pin == in.power && in.powerActiveHigh;
+    gpio_wakeup_enable(static_cast<gpio_num_t>(pin), activeHigh ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
+  }
+  esp_sleep_enable_gpio_wakeup();
+  esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(maxMs) * 1000);
+  esp_light_sleep_start();
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+  for (const int8_t pin : pins) {
+    if (pin < 0) continue;
+    gpio_wakeup_disable(static_cast<gpio_num_t>(pin));
+    // gpio_wakeup_disable() keeps the level type; see holdWhileUsbPowered().
+    gpio_set_intr_type(static_cast<gpio_num_t>(pin), GPIO_INTR_DISABLE);
+  }
+  return true;
 }
 #endif
 

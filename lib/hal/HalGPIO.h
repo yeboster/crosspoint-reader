@@ -94,6 +94,14 @@ class HalGPIO {
   // without going through the debounced state.
   // Cheap enough to call every few ms.
   bool rawInputActive();
+  // True while a press or release is being debounced, or a button is down.
+  bool inputSettling() const {
+    if (inputMgr.isDebouncePending()) return true;
+    for (uint8_t i = BTN_BACK; i <= BTN_POWER; i++) {
+      if (inputMgr.isPressed(i)) return true;
+    }
+    return false;
+  }
   bool hasTouch() const;
   // Capacitive Home key reported by the touch controller (X4 Pro). The tap
   // event fires on release and excludes a long hold.

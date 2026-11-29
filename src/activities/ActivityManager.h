@@ -66,6 +66,10 @@ class ActivityManager {
   // Whether to trigger a render after the current loop()
   // This variable must only be set by the main loop, to avoid race conditions
   std::atomic<bool> requestedUpdate{false};
+  // Render requests sent and served; equal while the render task has no work.
+  std::atomic<uint32_t> renderRequests{0};
+  std::atomic<uint32_t> rendersServed{0};
+  void notifyRenderTask();
 
   // Counts screen changes, so the Bluetooth page turner can tell one visit of a book from the next.
   // Written by the main loop under RenderLock; the render task captures it under that lock.
@@ -123,6 +127,8 @@ class ActivityManager {
   bool remoteShortcut(bool readerMenu);
   bool handleForcedRefresh();
   bool skipLoopDelay() const;
+  // True when no render is queued or running.
+  bool renderIdle() const { return rendersServed.load() == renderRequests.load(); }
   ScreenshotInfo getScreenshotInfo() const;
   void prepareForSleep();
 

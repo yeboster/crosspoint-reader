@@ -330,6 +330,30 @@ const bleturner::Host host{heap,          releaseCaches, deliver, yieldForRadio,
                            holdFullSpeed, log,           nullptr};
 }  // namespace pageturner
 
+#if FREEINK_DEVICE_X4CLASSIC
+// USB data seen this recently keeps the CPU awake; light sleep turns the USB pads off.
+static constexpr unsigned long USB_SEEN_HOLD_MS = 5000;
+
+// Light-sleeps until input or IDLE_LIGHT_SLEEP_MAX_MS. Returns false, without
+// sleeping, when something needs the CPU.
+static bool lightSleepWhileIdle() {
+  static unsigned long usbSeenMs = 0;
+  // The charge pin misses USB on a full battery, so also check for host frames.
+  if (HWCDC::isPlugged()) usbSeenMs = millis();
+  if ((usbSeenMs != 0 && millis() - usbSeenMs < USB_SEEN_HOLD_MS) || Serial || gpio.isUsbConnected()) return false;
+  // Radios and the tilt sensor need polling; a held button's release must be committed.
+  if (WiFi.getMode() != WIFI_MODE_NULL || activityManager.preventAutoSleep() || gpio.inputSettling() ||
+      (SETTINGS.tiltPageTurn != CrossPointSettings::TILT_OFF && activityManager.isReaderActivity())) {
+    return false;
+  }
+  // Held through the sleep so the render task cannot start a render after the idle check.
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock() || !activityManager.renderIdle() || display.refreshBusy()) return false;
+  display.waitRefreshComplete();  // finishes a refresh the panel has already completed
+  return powerManager.lightSleepUntilInput(gpio, HalPowerManager::IDLE_LIGHT_SLEEP_MAX_MS);
+}
+#endif
+
 constexpr char SLEEP_FRAME_FILE[] = "/.crosspoint/sleep_frame.bin";
 
 static void saveSleepFrameBuffer() {
@@ -1223,6 +1247,9 @@ void loop() {
     if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
       // If we've been inactive for a while, increase the delay to save power
       powerManager.setPowerSaving(true);  // Lower CPU frequency after extended inactivity
+#if FREEINK_DEVICE_X4CLASSIC
+      if (lightSleepWhileIdle()) return;
+#endif
       // Sleep in short slices and wake the poll as soon as a button contact closes.
       // InputManager commits a press only when two consecutive polls agree, so a
       // press shorter than one 50 ms sleep could land in a single sample and be lost.

@@ -53,6 +53,15 @@ class HalPowerManager {
   bool holdWhileUsbPowered(HalGPIO& gpio, void (*onStatus)(bool charging, uint16_t percent)) const;
 #endif
 
+#if FREEINK_DEVICE_X4CLASSIC
+  // Longest light sleep while idle: timers (auto-sleep, auto page turn, USB
+  // detection) are checked at least this often.
+  static constexpr unsigned long IDLE_LIGHT_SLEEP_MAX_MS = 1000;
+  // Light-sleeps until a button goes down or maxMs passes. Returns false,
+  // without sleeping, while a button is already down.
+  bool lightSleepUntilInput(HalGPIO& gpio, unsigned long maxMs) const;
+#endif
+
   // Get battery percentage (range 0-100)
   uint16_t getBatteryPercentage() const;
 

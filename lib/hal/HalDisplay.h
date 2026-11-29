@@ -72,6 +72,8 @@ class HalDisplay {
   void displayBufferAsyncWithShadow(RefreshMode mode);
   // Block until a pending deferred refresh completes (no-op when none is).
   void waitRefreshComplete();
+  // True while an async refresh is still running on the panel.
+  bool refreshBusy() { return einkDisplay.refreshBusy(); }
   // True when displayBufferAsync() genuinely overlaps (panel driver defers);
   // false where it falls back to a blocking refresh.
   bool supportsAsyncRefresh() const;
