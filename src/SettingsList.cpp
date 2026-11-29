@@ -60,6 +60,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
     if (!CrossPointSettings::fadingFixSupported()) fadingFix.withWebHidden();
     emit(fadingFix);
   }
+  if (BoardConfig::isX4Classic()) {
+    emit(SettingInfo::Toggle(StrId::STR_STOCK_PAGE_TURNS, &CrossPointSettings::pageTurnLut, "pageTurnLut",
+                             StrId::STR_CAT_DISPLAY));
+  }
 #if FREEINK_CAP_FRONTLIGHT
   emit(SettingInfo::Toggle(StrId::STR_RESTORE_LIGHT_ON_WAKE, &CrossPointSettings::frontlightRestoreOnWake,
                            "frontlightRestoreOnWake", StrId::STR_CAT_DISPLAY));

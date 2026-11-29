@@ -339,6 +339,9 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
     // power click (other touch boards) cover these shortcuts.
     case StrId::STR_LONG_PRESS_MENU:
       return BoardConfig::hasTouch();
+    // X4C units with another panel controller have no such waveform.
+    case StrId::STR_STOCK_PAGE_TURNS:
+      return BoardConfig::ACTIVE.displayController != BoardConfig::DisplayController::UC8279;
     default:
       return false;
   }

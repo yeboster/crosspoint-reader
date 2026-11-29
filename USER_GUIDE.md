@@ -269,6 +269,11 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "OFF" (default) - Disable the fix
   - "ON" - Enable the fix
 
+- **Stock Page Turns** (X4 Classic with a UC8279 panel only): Use the page-turn waveform of the stock firmware for quick refreshes. It does not apply to text pages drawn with anti-aliasing:
+  
+  - "ON" (default) - Use the stock waveform
+  - "OFF" - Use the panel's built-in quick waveform
+
 #### 3.6.2 Reader
 
 - **Reader Font Family**: Choose the font used for reading:

@@ -375,6 +375,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     return board == BoardConfig::Board::XteinkX4 || board == BoardConfig::Board::XteinkX3 ||
            board == BoardConfig::Board::XteinkX3Uc8279;
   }
+  // X4C UC8279 page turn waveform (1 = stock LUT, 0 = built-in OTP Fast)
+  uint8_t pageTurnLut = 1;
   // Power button return from footnotes (1 = enabled, 0 = disabled)
   uint8_t pwrBtnFootnoteBack = 1;
   // Use book's embedded CSS styles for EPUB rendering (1 = enabled, 0 = disabled)

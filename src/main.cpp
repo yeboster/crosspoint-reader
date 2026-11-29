@@ -883,6 +883,7 @@ void setup() {
   bool needsWakeRefresh = false;
 
   setupDisplayAndFonts(resume != BootResume::Splash);
+  display.setPageTurnLut(SETTINGS.pageTurnLut);  // before the first paint
 
   switch (resume) {
     case BootResume::Silent:
@@ -1025,6 +1026,7 @@ void loop() {
   }
 
   renderer.setFadingFix(SETTINGS.fadingFix && CrossPointSettings::fadingFixSupported());
+  display.setPageTurnLut(SETTINGS.pageTurnLut);
 
   // The ROM console does not depend on Arduino USB CDC's connection state.
   if ((Serial || FREEINK_LOG_TRANSPORT == FREEINK_LOG_TRANSPORT_ROM_PRINTF) && millis() - lastMemPrint >= 10000) {
