@@ -148,7 +148,7 @@ bool ClipSelectionActivity::extractWords() {
         if (block && block->valid()) firstPageWords += block->wordCount();
       }
     }
-    capacity = std::min<size_t>(UINT16_MAX, std::max<size_t>(MAX_SELECTABLE_WORDS, firstPageWords + 10));
+    capacity = std::min<size_t>(UINT16_MAX, std::max<size_t>(CLIP_SELECTION_MAX_WORDS, firstPageWords + 10));
   }
   words = makeUniqueNoThrow<WordBox[]>(capacity);
   if (!words) {

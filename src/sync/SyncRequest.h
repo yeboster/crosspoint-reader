@@ -6,13 +6,15 @@
 #include <memory>
 #include <string>
 
+#include "ClippingStore.h"
+
 // Authenticated JSON transport for the CrossPoint Sync /api/v1 extensions.
 // One buffer serves requests and responses. C3 borrows it from the framebuffer,
 // so C3 callers hold a FrameBufferLoan with rendering locked while this object lives.
 class SyncRequest {
  public:
-  // One clipping may occupy 24 KiB when its 4 KiB text is JSON-escaped.
-  static constexpr size_t BUFFER_SIZE = 32 * 1024;
+  // One clipping's text may grow 6x when JSON-escaped (32 KiB for 4 KiB text).
+  static constexpr size_t BUFFER_SIZE = 6 * CLIPPING_TEXT_MAX + 8 * 1024;
 
   SyncRequest();
   ~SyncRequest();
