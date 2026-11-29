@@ -18,6 +18,12 @@ void HalDisplay::begin(bool seamless) {
     einkDisplay.setDisplayX3();
   }
 
+  // UC8279 writes are rated for 20 MHz; the SDK profile uses 10 MHz (SDK
+  // 39606d5). Must precede einkDisplay.begin(), which reads it into the bus once.
+  if (BoardConfig::isX4Classic() && getController() == Controller::UC8279) {
+    BoardConfig::ACTIVE.displaySpiHz = 20000000u;
+  }
+
   einkDisplay.begin();
 
   if (seamless) {
