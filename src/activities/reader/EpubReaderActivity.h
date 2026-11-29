@@ -41,8 +41,17 @@ class EpubReaderActivity final : public ReaderActivity {
   std::optional<uint32_t> pendingOffsetJump;
   unsigned long lastPageTurnTime = 0UL;
   unsigned long pageTurnDuration = 0UL;
+  // Net manual turns queued while a page renders; positive is forward.
+  static constexpr int8_t MAX_QUEUED_TURNS = 5;
   int8_t pendingManualTurn = 0;
   bool pendingManualTurnTouch = false;
+  // Set by loop() for a turn that another queued turn will replace. The render
+  // task takes it and draws that page without smoothing or image decoding.
+  std::atomic<bool> quickPageRequested{false};
+  // Render-task copy of quickPageRequested for the page being drawn.
+  bool renderingQuickPage = false;
+  // loop() only: the last turn asked for a quick page.
+  bool quickPageShown = false;
   bool pendingPercentJump = false;
   float pendingSpineProgress = 0.0f;
   bool pendingScreenshot = false;
@@ -227,6 +236,11 @@ class EpubReaderActivity final : public ReaderActivity {
 
   void navigateToHref(const std::string& href, bool savePosition = false);
   void restoreSavedPosition();
+  void queueManualTurn(bool forward);
+  // Takes one queued turn and marks the page quick when more remain.
+  bool turnFromQueue(bool& forward);
+  // Returns true when a drawn quick page is now final and needs a full redraw.
+  bool clearQueuedTurns();
 
   void renderContents(std::unique_ptr<Page> page, int orientedMarginTop, int orientedMarginRight,
                       int orientedMarginBottom, int orientedMarginLeft);

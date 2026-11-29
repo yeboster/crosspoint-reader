@@ -365,7 +365,7 @@ int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
 }
 
 void EpubReaderActivity::openReaderMenu() {
-  pendingManualTurn = 0;
+  clearQueuedTurns();
   if (usesToolbarMenu()) {
     // Reached from a child activity's result handler (footnotes, bookmarks,
     // go-to-percent... cancelled back to the menu), so the framebuffer holds
@@ -897,7 +897,7 @@ void EpubReaderActivity::loop() {
   int selectionY = 0;
   if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
     automaticPageTurnActive = false;
-    pendingManualTurn = 0;
+    clearQueuedTurns();
     startClipSelection(selectionX, selectionY);
     return;
   }
@@ -1049,7 +1049,13 @@ void EpubReaderActivity::loop() {
     // Toolbar style: the page is on screen and in the framebuffer, so paint the
     // toolbar over it (one refresh) instead of pushing a full-screen menu.
     if (usesToolbarMenu() && section) {
-      pendingManualTurn = 0;
+      // The toolbar keeps the page under it: redraw a quick page in full.
+      // Stale makes openOverlay re-render instead of painting over it; the
+      // request covers a render that clears the flag as it finishes.
+      if (clearQueuedTurns()) {
+        pageBufferStale = true;
+        requestUpdate();
+      }
       openOverlay(Overlay::Toolbar);
     } else {
       openReaderMenu();
@@ -1088,12 +1094,11 @@ void EpubReaderActivity::loop() {
   const bool turnGuardActive = RenderLock::peek() || (millis() - lastPageTurnTime) < kMinManualTurnGapMs;
   if (pendingManualTurn != 0 && !turnGuardActive) {
     if (!section) {
-      pendingManualTurn = 0;
+      clearQueuedTurns();
       return;
     }
-    const bool forward = pendingManualTurn > 0;
-    pendingManualTurn = 0;
-    const bool succeeded = pageTurn(forward);
+    bool forward = true;
+    const bool succeeded = turnFromQueue(forward);
     notePageTurn(forward, succeeded);
     if (succeeded && pendingManualTurnTouch) haptic_feedback::touchAction();
     pendingManualTurnTouch = false;
@@ -1147,7 +1152,7 @@ void EpubReaderActivity::loop() {
   }
 
   if (turnGuardActive) {
-    pendingManualTurn = prevTriggered ? -1 : 1;
+    queueManualTurn(!prevTriggered);
     pendingManualTurnTouch = touch.prev || touch.next;
     return;
   }
@@ -1156,6 +1161,37 @@ void EpubReaderActivity::loop() {
   notePageTurn(!prevTriggered, succeeded);
   if (succeeded && (touch.prev || touch.next)) haptic_feedback::touchAction();
   requestUpdate();
+}
+
+void EpubReaderActivity::queueManualTurn(const bool forward) {
+  const int8_t step = forward ? 1 : -1;
+  if (pendingManualTurn != 0 && (pendingManualTurn > 0) != forward) {
+    // An opposite press cancels one queued turn.
+    pendingManualTurn += step;
+    // The quick page on screen is now the final page: redraw it in full.
+    if (pendingManualTurn == 0 && clearQueuedTurns()) requestUpdate();
+    return;
+  }
+  if (pendingManualTurn > -MAX_QUEUED_TURNS && pendingManualTurn < MAX_QUEUED_TURNS) pendingManualTurn += step;
+}
+
+bool EpubReaderActivity::turnFromQueue(bool& forward) {
+  forward = pendingManualTurn > 0;
+  pendingManualTurn += forward ? -1 : 1;
+  const bool succeeded = pageTurn(forward);
+  if (!succeeded) pendingManualTurn = 0;
+  // While more turns are queued, the next one replaces this page at once.
+  quickPageShown = pendingManualTurn != 0;
+  quickPageRequested.store(quickPageShown);
+  return succeeded;
+}
+
+bool EpubReaderActivity::clearQueuedTurns() {
+  pendingManualTurn = 0;
+  if (!quickPageShown) return false;
+  quickPageShown = false;
+  // True when the render task already drew the quick page.
+  return !quickPageRequested.exchange(false);
 }
 
 void EpubReaderActivity::jumpToPercent(int percent) {
@@ -1686,6 +1722,8 @@ void EpubReaderActivity::beginLoanTimeSync() {
 }
 
 void EpubReaderActivity::render(RenderLock&& lock) {
+  // Taken by every render, so a request never outlives the frame it was for.
+  renderingQuickPage = quickPageRequested.exchange(false);
   if (loadFailurePopup.isActive()) {
     renderer.clearScreen();
     loadFailurePopup.processRender(renderer, mappedInput);
@@ -2216,7 +2254,9 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     ~DitherScope() { renderer.setDitherImagesInBw(false); }
   } ditherScope{renderer};
   renderer.setDitherImagesInBw(!imageGrayscale);
-  const bool pageHasImages = imageGrayscale && page->hasImages();
+  // Another queued turn replaces this page: skip smoothing and image decoding.
+  const bool quickPage = renderingQuickPage;
+  const bool pageHasImages = !quickPage && imageGrayscale && page->hasImages();
   // Images keep every gray level on panels that otherwise render the text
   // overlay with fewer.
   struct FullToneScope {
@@ -2225,9 +2265,10 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   display.setOverlayFullTone(pageHasImages);
   const bool pageHasImagesNeedingDecode = pageHasImages && page->hasImagesNeedingDecode();
   const bool manualRefreshPending = forcedRefreshPending;
-  forcedRefreshPending = false;
+  // A quick page leaves a manual refresh request for the final page.
+  if (!quickPage) forcedRefreshPending = false;
   const bool cleanImageBasePending = manualRefreshPending || pagesUntilFullRefresh <= 1;
-  const bool needsTextGrayscale = SETTINGS.textAntiAliasing;
+  const bool needsTextGrayscale = !quickPage && SETTINGS.textAntiAliasing;
   const bool needsAnyGrayscale = needsTextGrayscale || pageHasImages;
   const bool absoluteImageGrayscale =
       pageHasImages && !gpio.deviceIsX3() &&
@@ -2265,7 +2306,11 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 
   [[maybe_unused]] const bool drewClippingHighlights =
       drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
-  page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+  if (quickPage && page->hasImages()) {
+    page->renderWithImagePlaceholders(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+  } else {
+    page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+  }
   renderStatusBar();
   const auto tBwRender = millis();
 
@@ -2301,6 +2346,9 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       renderer.displayGrayscaleBase(HalDisplay::FAST_REFRESH);
       pagesUntilFullRefresh--;
     }
+  } else if (quickPage) {
+    // Leave the periodic cleanup refresh for the page where turning stops.
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   } else {
     ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
   }

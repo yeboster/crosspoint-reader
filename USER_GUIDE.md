@@ -683,6 +683,8 @@ The role of the side buttons can be swapped in the **[Controls Settings](#363-co
 
 If the **Short click** setting is set to "Page Turn", you can also turn to the next page by briefly pressing the Power button.
 
+In EPUB books, if you press a page-turn button again while a page is still being drawn, the press is saved and the page turns as soon as possible. Up to 5 extra presses are saved. A press in the other direction cancels one saved press. To turn faster, pages that you skip past are shown without text anti-aliasing, and their images are shown as empty boxes. The page where you stop is shown normally.
+
 ### Chapter Navigation
 
 * **Next Chapter:** Press and **hold** the **Right** (or **Side Down**) button briefly, then release.
