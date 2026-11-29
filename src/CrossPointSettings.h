@@ -164,9 +164,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     REFRESH_FREQUENCY_COUNT
   };
 
-  // Short power button press actions. Touch boards get PWR_CONFIRM in place of
-  // CREATE_CLIPPING; touch boards without a home key also get the reader
-  // shortcuts (see SettingsList.h). Persisted by index: append only.
+  // Button actions for the power button and side-button chords. Button boards
+  // add CREATE_CLIPPING, PWR_BACK, PWR_NIGHT_MODE and PWR_DICTIONARY; touch
+  // boards without a home key also get the reader shortcuts (see
+  // SettingsList.h). Persisted by index: append only.
   enum SHORT_PWRBTN {
     IGNORE = 0,
     SLEEP = 1,
@@ -179,6 +180,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     PWR_SYNC = 8,
     PWR_READER_MENU = 9,
     PWR_FRONTLIGHT = 10,
+    PWR_BACK = 11,
+    PWR_NIGHT_MODE = 12,
+    PWR_DICTIONARY = 13,
     SHORT_PWRBTN_COUNT
   };
 
@@ -306,6 +310,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Power double click (see hasPowerDoubleClick()); Ignore disables the
   // single-click delay.
   uint8_t doublePwrBtn = defaultDoublePwrBtn();
+  // Both side buttons pressed together (see MappedInputManager::supportsSideChord()).
+  uint8_t sideChordBtn = IGNORE;
+  // Both side buttons held. While set, sideChordBtn runs on release instead.
+  uint8_t sideHoldBtn = IGNORE;
   uint8_t homeButtonTapAction = static_cast<uint8_t>(HomeButtonAction::Home);
   uint8_t homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::ToggleFrontlight);
   uint8_t homeButtonLongPressAction = static_cast<uint8_t>(HomeButtonAction::ReaderMenu);

@@ -85,6 +85,8 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
   const bool power =
       setting.key && (std::strcmp(setting.key, "shortPwrBtn") == 0 || std::strcmp(setting.key, "doublePwrBtn") == 0);
   const bool menu = setting.key && std::strcmp(setting.key, "longPressMenuFunction") == 0;
+  const bool sideAction =
+      setting.key && (std::strcmp(setting.key, "sideChordBtn") == 0 || std::strcmp(setting.key, "sideHoldBtn") == 0);
   const bool shared = field == &CrossPointSettings::longPressButtonBehavior;
   switch (group) {
     case ControlsGroup::Power:
@@ -93,7 +95,7 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
       return shared || menu || field == &CrossPointSettings::frontButtonFollowOrientation ||
              field == &CrossPointSettings::backShortToFileBrowser;
     case ControlsGroup::Side:
-      return shared || field == &CrossPointSettings::sideButtonLayout ||
+      return shared || sideAction || field == &CrossPointSettings::sideButtonLayout ||
              field == &CrossPointSettings::sideButtonFollowOrientation;
     case ControlsGroup::Touch:
       return field == &CrossPointSettings::touchReaderControls || field == &CrossPointSettings::pageTurnGesture ||

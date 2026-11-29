@@ -858,8 +858,10 @@ void setup() {
                                   : (SETTINGS.frontlightOn != 0 && SETTINGS.frontlightRestoreOnWake != 0);
   Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, restoreLightOn);
   // No light to toggle: drop the action so single clicks do not wait for a double click.
-  if (!Frontlight.present() && SETTINGS.doublePwrBtn == CrossPointSettings::PWR_FRONTLIGHT) {
-    SETTINGS.doublePwrBtn = CrossPointSettings::IGNORE;
+  if (!Frontlight.present()) {
+    for (uint8_t* action : {&SETTINGS.doublePwrBtn, &SETTINGS.sideChordBtn, &SETTINGS.sideHoldBtn}) {
+      if (*action == CrossPointSettings::PWR_FRONTLIGHT) *action = CrossPointSettings::IGNORE;
+    }
   }
 
   LOG_DBG("MAIN", "Starting CrossPoint version " CROSSPOINT_VERSION);
@@ -1151,6 +1153,17 @@ void loop() {
   // Refresh screen when power button is short-pressed with FORCE_REFRESH setting.
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::ToggleFrontlight) {
     toggleFrontlight();
+  }
+  if (mappedInputManager.homeButtonAction() == HomeButtonAction::NightMode) {
+    {
+      // Keep a render in progress from taking the promotion on the old polarity.
+      RenderLock lock;
+      SETTINGS.screenInverted = SETTINGS.screenInverted ? 0 : 1;
+      // Inversion rewrites every pixel; a clean waveform leaves no ghost.
+      renderer.promoteNextRefresh(HalDisplay::FULL_REFRESH);
+    }
+    SETTINGS.saveToFile();
+    activityManager.requestUpdate();
   }
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::Refresh ||
       (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FORCE_REFRESH &&

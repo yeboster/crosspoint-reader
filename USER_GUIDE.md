@@ -330,6 +330,9 @@ Side buttons, and Taps and gestures where supported by the device. See the
 - **Orient Front Buttons**: Make front-button directions follow the reading orientation. Available on devices without touch.
 - **Orient Side Buttons**: Available on all supported devices with side page buttons, including touch and button-only devices. Reverse the reader's selected **Layout (reader only)** in both landscape modes when enabled. Normal portrait always keeps the selected layout, and upside-down portrait always reverses it, whether this option is on or off. Layouts that give both buttons the same action, or disable them, are unchanged. This option is off by default, including when upgrading from a version without it. Existing saved choices are preserved.
 
+- **Both buttons** (Side buttons, only on devices that can read both side buttons at once, such as the X4 Classic): Choose what pressing both side buttons together does. It offers the same actions as **Double click**. Press both buttons within 0.1 seconds of each other. When this or **Hold both buttons** is not "Ignore", a side button waits up to 0.1 seconds for the other one before it acts alone.
+- **Hold both buttons** (same devices): Choose what holding both side buttons for about 0.7 seconds does. When this is not "Ignore", the **Both buttons** action runs when you release the buttons instead of when you press them.
+
 - **Page turn long press**: Set the action for a long press of a page-turn button.
   Open **Settings → Controls → Front buttons** or **Settings → Controls → Side buttons** on supported devices.
   Both entries change the same setting:
@@ -352,6 +355,13 @@ Side buttons, and Taps and gestures where supported by the device. See the
   - "Page Turn" - A short press in reading mode turns to the next page; a long press turns the device off
   - "Links and Footnotes" - A short press in reading mode opens link selection. If the page has only one link, it opens directly. After following a link, a short press returns to the previous location.
   - "Refresh" - A short press triggers a manual full-screen refresh, useful for clearing ghosting
+  - "Confirm" - A short press acts as the Confirm button
+  - "Create Clipping" (button-only devices) - A short press on the EPUB reading page starts clipping selection
+  - "Back" (button-only devices) - A short press acts as the Back button
+  - "Bookmark", "CrossPoint Sync", and "Reader Menu" (button-only devices, touch devices without a home key, and EEGO A4) - Run that reader action on the EPUB reading page
+  - "Night Mode" (button-only devices) - Switch the screen between normal and inverted colors
+  - "Dictionary" (button-only devices) - Start a word lookup on the EPUB reading page (see [docs/dictionary.md](docs/dictionary.md))
+- **Double click**: Choose what a double click of the power button does. It offers the same actions as **Short click**, plus "Frontlight" on devices with a frontlight. It is not offered where the power button is also Confirm. See the [Controls guide](docs/controls.md).
 - **Quick return from links**: Controls whether a short press of the power button acts as Back after following a link or footnote.
 
 #### 3.6.4 System

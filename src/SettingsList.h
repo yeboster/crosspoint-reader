@@ -214,17 +214,21 @@ inline std::vector<ShortPowerButtonOption> shortPowerButtonOptions() {
                                                  {StrId::STR_FORCE_REFRESH, CrossPointSettings::FORCE_REFRESH},
                                                  {StrId::STR_FOOTNOTES, CrossPointSettings::FOOTNOTES}};
   options.reserve(CrossPointSettings::SHORT_PWRBTN_COUNT);
-  if (BoardConfig::hasTouch()) {
-    options.push_back({StrId::STR_CONFIRM, CrossPointSettings::PWR_CONFIRM});
-  } else {
+  options.push_back({StrId::STR_CONFIRM, CrossPointSettings::PWR_CONFIRM});
+  if (!BoardConfig::hasTouch()) {
     options.push_back({StrId::STR_SAVE_CLIPPING, CrossPointSettings::CREATE_CLIPPING});
+    options.push_back({StrId::STR_PWR_BACK, CrossPointSettings::PWR_BACK});
   }
   // Touch boards without a home key have no button for these shortcuts; the
-  // EEGO A4 offers them on the power button as well.
-  if (BoardConfig::hasTouch() && (!BoardConfig::hasHomeKey() || BoardConfig::isEegoA4())) {
+  // EEGO A4 and button boards offer them as well.
+  if (!BoardConfig::hasTouch() || !BoardConfig::hasHomeKey() || BoardConfig::isEegoA4()) {
     options.push_back({StrId::STR_BOOKMARK_OPTION, CrossPointSettings::PWR_BOOKMARK});
     options.push_back({StrId::STR_KOSYNC, CrossPointSettings::PWR_SYNC});
     options.push_back({StrId::STR_READER_MENU, CrossPointSettings::PWR_READER_MENU});
+  }
+  if (!BoardConfig::hasTouch()) {
+    options.push_back({StrId::STR_NIGHT_MODE, CrossPointSettings::PWR_NIGHT_MODE});
+    options.push_back({StrId::STR_DICTIONARY, CrossPointSettings::PWR_DICTIONARY});
   }
   return options;
 }
@@ -259,24 +263,29 @@ inline std::vector<ShortPowerButtonOption> doublePowerButtonOptions() {
   return options;
 }
 
-inline SettingInfo buildDoublePowerButtonSetting() {
+// Double click and the side-button chords share the full action list.
+inline SettingInfo buildButtonActionSetting(const StrId name, uint8_t CrossPointSettings::* field, const char* key) {
   std::vector<StrId> labels;
   labels.reserve(CrossPointSettings::SHORT_PWRBTN_COUNT);
   for (const auto& option : doublePowerButtonOptions()) labels.push_back(option.label);
   return SettingInfo::DynamicEnum(
-      StrId::STR_POWER_DOUBLE_CLICK, std::move(labels),
-      []() -> uint8_t {
+      name, std::move(labels),
+      [field]() -> uint8_t {
         const auto options = doublePowerButtonOptions();
         for (size_t i = 0; i < options.size(); ++i) {
-          if (options[i].value == SETTINGS.doublePwrBtn) return static_cast<uint8_t>(i);
+          if (options[i].value == SETTINGS.*field) return static_cast<uint8_t>(i);
         }
         return 0;
       },
-      [](uint8_t value) {
+      [field](uint8_t value) {
         const auto options = doublePowerButtonOptions();
-        SETTINGS.doublePwrBtn = value < options.size() ? options[value].value : CrossPointSettings::IGNORE;
+        SETTINGS.*field = value < options.size() ? options[value].value : CrossPointSettings::IGNORE;
       },
-      "doublePwrBtn", StrId::STR_CAT_CONTROLS);
+      key, StrId::STR_CAT_CONTROLS);
+}
+
+inline SettingInfo buildDoublePowerButtonSetting() {
+  return buildButtonActionSetting(StrId::STR_POWER_DOUBLE_CLICK, &CrossPointSettings::doublePwrBtn, "doublePwrBtn");
 }
 
 inline std::vector<StrId> homeThemeValues() {

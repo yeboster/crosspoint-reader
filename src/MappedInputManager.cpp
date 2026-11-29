@@ -26,6 +26,10 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
   powerButtonInput.update(isPowerHeld(), powerReleased || sharedConfirmRelease,
                           (powerHeld || powerReleased) ? gpio.getPowerButtonHeldTime() : 0,
                           SETTINGS.getPowerButtonDuration());
+#if !FREEINK_MCU_C3
+  sideFrameAction = CrossPointSettings::IGNORE;
+  updateSideChord();
+#endif
   const bool pagePressed =
       SETTINGS.vibration == CrossPointSettings::VIBRATION_TOUCH_PAGE && gpio.wasCapacitivePagePressed();
   HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, pagePressed, SETTINGS.hapticIntensity);
@@ -52,62 +56,35 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
                                                     wasShortPowerReleased(), gpio.getPowerButtonHeldTime());
     powerSingleClickFrame = click == PowerButtonClickInput::Click::Single;
     if (click != PowerButtonClickInput::Click::None) {
-      const auto action = click == PowerButtonClickInput::Click::Double ? SETTINGS.doublePwrBtn : SETTINGS.shortPwrBtn;
-      switch (action) {
-        case CrossPointSettings::IGNORE:
-          break;
-        case CrossPointSettings::SLEEP:
-          powerSleepFrame = true;
-          break;
-        case CrossPointSettings::PAGE_TURN:
-          homeAction = HomeButtonAction::NextPage;
-          break;
-        case CrossPointSettings::FORCE_REFRESH:
-          homeAction = HomeButtonAction::Refresh;
-          break;
-        case CrossPointSettings::FOOTNOTES:
-          homeAction = HomeButtonAction::Footnotes;
-          break;
-        case CrossPointSettings::PWR_CONFIRM:
-          homeAction = HomeButtonAction::Confirm;
-          break;
-        case CrossPointSettings::CREATE_CLIPPING:
-          homeAction = HomeButtonAction::CreateClipping;
-          break;
-        case CrossPointSettings::PWR_BOOKMARK:
-          homeAction = HomeButtonAction::Bookmark;
-          break;
-        case CrossPointSettings::PWR_SYNC:
-          homeAction = HomeButtonAction::Sync;
-          break;
-        case CrossPointSettings::PWR_READER_MENU:
-          homeAction = HomeButtonAction::ReaderMenu;
-          break;
-        case CrossPointSettings::PWR_FRONTLIGHT:
-          homeAction = HomeButtonAction::ToggleFrontlight;
-          break;
-      }
+      applyButtonAction(click == PowerButtonClickInput::Click::Double ? SETTINGS.doublePwrBtn : SETTINGS.shortPwrBtn);
     }
   } else {
     powerButtonClickInput.reset();
   }
-  // Touch boards without a home key: a short power click can carry a reader
-  // shortcut (see SHORT_PWRBTN).
+  // Without double-click classification, a short power click can still carry
+  // a shortcut (see SHORT_PWRBTN).
   if (!classifyPower && homeAction == HomeButtonAction::Ignore && wasShortPowerReleased()) {
     switch (SETTINGS.shortPwrBtn) {
       case CrossPointSettings::PWR_BOOKMARK:
-        homeAction = HomeButtonAction::Bookmark;
-        break;
       case CrossPointSettings::PWR_SYNC:
-        homeAction = HomeButtonAction::Sync;
-        break;
       case CrossPointSettings::PWR_READER_MENU:
-        homeAction = HomeButtonAction::ReaderMenu;
+      case CrossPointSettings::PWR_BACK:
+      case CrossPointSettings::PWR_NIGHT_MODE:
+      case CrossPointSettings::PWR_DICTIONARY:
+        applyButtonAction(SETTINGS.shortPwrBtn);
+        break;
+      case CrossPointSettings::PWR_CONFIRM:
+        // Touch boards read it through wasPowerConfirmClick().
+        if (!gpio.hasTouch()) applyButtonAction(SETTINGS.shortPwrBtn);
         break;
       default:
+        // Other actions read the power release directly.
         break;
     }
   }
+#if !FREEINK_MCU_C3
+  applyButtonAction(sideFrameAction);
+#endif
   if (deferHomeButtonAction) {
     deferredPowerSleepFrame = deferredPowerSleepFrame || powerSleepFrame;
   } else {
@@ -117,7 +94,9 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
   if (deferHomeButtonAction) {
     // Keep the first action observed during a synchronous transfer. Home must
     // still be visible now so the transfer can cancel and unwind promptly.
-    if (homeAction != HomeButtonAction::Ignore && deferredHomeAction == HomeButtonAction::Ignore) {
+    // Back is not kept: the transfer consumes it, as it does the physical key.
+    if (homeAction != HomeButtonAction::Ignore && homeAction != HomeButtonAction::Back &&
+        deferredHomeAction == HomeButtonAction::Ignore) {
       deferredHomeAction = homeAction;
     }
   } else if (deferredHomeAction != HomeButtonAction::Ignore) {
@@ -128,6 +107,134 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
     if (!isPressed(static_cast<Button>(value))) longPressFiredButtons &= ~(1u << value);
   }
 }
+
+void MappedInputManager::applyButtonAction(const uint8_t action) const {
+  switch (action) {
+    case CrossPointSettings::SLEEP:
+      powerSleepFrame = true;
+      break;
+    case CrossPointSettings::PAGE_TURN:
+      homeAction = HomeButtonAction::NextPage;
+      break;
+    case CrossPointSettings::FORCE_REFRESH:
+      homeAction = HomeButtonAction::Refresh;
+      break;
+    case CrossPointSettings::FOOTNOTES:
+      homeAction = HomeButtonAction::Footnotes;
+      break;
+    case CrossPointSettings::PWR_CONFIRM:
+      homeAction = HomeButtonAction::Confirm;
+      break;
+    case CrossPointSettings::CREATE_CLIPPING:
+      homeAction = HomeButtonAction::CreateClipping;
+      break;
+    case CrossPointSettings::PWR_BOOKMARK:
+      homeAction = HomeButtonAction::Bookmark;
+      break;
+    case CrossPointSettings::PWR_SYNC:
+      homeAction = HomeButtonAction::Sync;
+      break;
+    case CrossPointSettings::PWR_READER_MENU:
+      homeAction = HomeButtonAction::ReaderMenu;
+      break;
+    case CrossPointSettings::PWR_FRONTLIGHT:
+      homeAction = HomeButtonAction::ToggleFrontlight;
+      break;
+    case CrossPointSettings::PWR_BACK:
+      homeAction = HomeButtonAction::Back;
+      break;
+    case CrossPointSettings::PWR_NIGHT_MODE:
+      homeAction = HomeButtonAction::NightMode;
+      break;
+    case CrossPointSettings::PWR_DICTIONARY:
+      homeAction = HomeButtonAction::Dictionary;
+      break;
+    default:
+      break;
+  }
+}
+
+#if !FREEINK_MCU_C3
+bool MappedInputManager::supportsSideChord() {
+  // Ladder and synthesized-key boards report one side key at a time.
+  const auto& board = BoardConfig::ACTIVE;
+  return !BoardConfig::hasTouch() && board.inputStyle == BoardConfig::InputStyle::DigitalButtons &&
+         board.input.up != BoardConfig::PIN_UNASSIGNED && board.input.down != BoardConfig::PIN_UNASSIGNED;
+}
+
+namespace {
+// Time a side press waits for the other side key before it counts alone.
+constexpr unsigned long SIDE_CHORD_WINDOW_MS = 100;
+constexpr unsigned long SIDE_HOLD_MS = 700;
+}  // namespace
+
+void MappedInputManager::updateSideChord() const {
+  sideReplayPress = false;
+  const bool upHeld = gpio.isPressed(HalGPIO::BTN_UP);
+  const bool downHeld = gpio.isPressed(HalGPIO::BTN_DOWN);
+  if (sideChord == SideChord::Held) {
+    if (!sideChordDone) {
+      // Hold action set: holding both keys runs it, an earlier release runs
+      // the chord action.
+      if (!upHeld || !downHeld) {
+        sideFrameAction = SETTINGS.sideChordBtn;
+        sideChordDone = true;
+      } else if (millis() - sideChordAt >= SIDE_HOLD_MS) {
+        sideFrameAction = SETTINGS.sideHoldBtn;
+        sideChordDone = true;
+      }
+    }
+    // Hide the chord, including its release edges, until both keys are up.
+    if (upHeld || downHeld || gpio.wasReleased(HalGPIO::BTN_UP) || gpio.wasReleased(HalGPIO::BTN_DOWN)) return;
+    sideChord = SideChord::Idle;
+  }
+
+  if (sideChord == SideChord::Pending) {
+    const bool inWindow = millis() - sidePendingAt < SIDE_CHORD_WINDOW_MS;
+    // A late loop can see the second press after the window; it still counts.
+    const bool otherPressed =
+        gpio.wasPressed(sidePendingButton == HalGPIO::BTN_UP ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
+    if (upHeld && downHeld && (inWindow || otherPressed)) {
+      startSideChord();
+      return;
+    }
+    // No second key in time: replay the held-back press.
+    const bool pendingHeld = sidePendingButton == HalGPIO::BTN_UP ? upHeld : downHeld;
+    if (!pendingHeld || !inWindow) {
+      sideReplayPress = true;
+      sideChord = SideChord::Idle;
+    }
+    return;
+  }
+
+  // Idle. The settings only gate new chords, so turning them off mid-chord
+  // still hides the keys until they are released.
+  if ((SETTINGS.sideChordBtn == CrossPointSettings::IGNORE && SETTINGS.sideHoldBtn == CrossPointSettings::IGNORE) ||
+      !supportsSideChord()) {
+    return;
+  }
+  const bool upPressed = gpio.wasPressed(HalGPIO::BTN_UP);
+  const bool downPressed = gpio.wasPressed(HalGPIO::BTN_DOWN);
+  if (upPressed && downPressed && upHeld && downHeld) {
+    startSideChord();
+    return;
+  }
+  // Hold back a lone press. A press while the other key is already down, or a
+  // press and release within one frame, passes through unchanged.
+  const bool onlyPressedKeyHeld = upPressed ? upHeld && !downHeld : downHeld && !upHeld;
+  if (upPressed == downPressed || !onlyPressedKeyHeld) return;
+  sidePendingButton = upPressed ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN;
+  sidePendingAt = millis();
+  sideChord = SideChord::Pending;
+}
+
+void MappedInputManager::startSideChord() const {
+  sideChord = SideChord::Held;
+  sideChordAt = millis();
+  sideChordDone = SETTINGS.sideHoldBtn == CrossPointSettings::IGNORE;
+  if (sideChordDone) sideFrameAction = SETTINGS.sideChordBtn;
+}
+#endif
 
 bool MappedInputManager::isNavDirectionSwapped() const {
   const auto orientation = renderer.getOrientation();
@@ -186,34 +293,34 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
   switch (button) {
     case Button::Back:
       // Logical Back maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonBack);
+      return readButton(SETTINGS.frontButtonBack, fn);
     case Button::Confirm:
       // Logical Confirm maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonConfirm);
+      return readButton(SETTINGS.frontButtonConfirm, fn);
     case Button::Left:
       // Logical Left maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonLeft);
+      return readButton(SETTINGS.frontButtonLeft, fn);
     case Button::Right:
       // Logical Right maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonRight);
+      return readButton(SETTINGS.frontButtonRight, fn);
     case Button::Up:
       // Side buttons remain fixed for Up/Down.
-      return (gpio.*fn)(HalGPIO::BTN_UP);
+      return readButton(HalGPIO::BTN_UP, fn);
     case Button::Down:
       // Side buttons remain fixed for Up/Down.
-      return (gpio.*fn)(HalGPIO::BTN_DOWN);
+      return readButton(HalGPIO::BTN_DOWN, fn);
     case Button::Power:
       // Power button bypasses remapping.
-      return (gpio.*fn)(HalGPIO::BTN_POWER);
+      return readButton(HalGPIO::BTN_POWER, fn);
     case Button::PageBack:
       // Reader page navigation uses side buttons and can be swapped via settings.
       switch (sideLayout) {
         case CrossPointSettings::PREV_NEXT:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
+          return readButton(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP, fn);
         case CrossPointSettings::NEXT_PREV:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
+          return readButton(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN, fn);
         case CrossPointSettings::PREV_PREV:
-          return (gpio.*fn)(HalGPIO::BTN_UP) || (gpio.*fn)(HalGPIO::BTN_DOWN);
+          return readButton(HalGPIO::BTN_UP, fn) || readButton(HalGPIO::BTN_DOWN, fn);
         case CrossPointSettings::NEXT_NEXT:
         case CrossPointSettings::SIDE_BUTTONS_DISABLED:
         default:
@@ -223,11 +330,11 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
       // Reader page navigation uses side buttons and can be swapped via settings.
       switch (sideLayout) {
         case CrossPointSettings::PREV_NEXT:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
+          return readButton(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN, fn);
         case CrossPointSettings::NEXT_PREV:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
+          return readButton(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP, fn);
         case CrossPointSettings::NEXT_NEXT:
-          return (gpio.*fn)(HalGPIO::BTN_UP) || (gpio.*fn)(HalGPIO::BTN_DOWN);
+          return readButton(HalGPIO::BTN_UP, fn) || readButton(HalGPIO::BTN_DOWN, fn);
         case CrossPointSettings::PREV_PREV:
         case CrossPointSettings::SIDE_BUTTONS_DISABLED:
         default:
@@ -247,6 +354,21 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
   }
 
   return false;
+}
+
+bool MappedInputManager::readButton(const uint8_t index, bool (HalGPIO::*fn)(uint8_t) const) const {
+#if !FREEINK_MCU_C3
+  const bool sideKey = index == HalGPIO::BTN_UP || index == HalGPIO::BTN_DOWN;
+  if (sideKey && sideChord == SideChord::Held &&
+      (fn == &HalGPIO::wasPressed || fn == &HalGPIO::wasReleased || fn == &HalGPIO::isPressed)) {
+    return false;
+  }
+  if (sideKey && fn == &HalGPIO::wasPressed && index == sidePendingButton) {
+    if (sideReplayPress) return true;
+    if (sideChord == SideChord::Pending) return false;
+  }
+#endif
+  return (gpio.*fn)(index);
 }
 
 namespace {
@@ -460,7 +582,7 @@ bool MappedInputManager::wasPressed(const Button button) const {
   if ((button == Button::NavPrevious || button == Button::Left) && remoteInput.button == RemoteButton::Previous)
     return true;
   if (button == Button::Confirm && homeAction == HomeButtonAction::Confirm) return true;
-  if (button == Button::Back && wasBackGesture()) return true;
+  if (button == Button::Back && (homeAction == HomeButtonAction::Back || wasBackGesture())) return true;
 #if FREEINK_CAP_TOUCH
   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
 #endif
@@ -478,7 +600,7 @@ bool MappedInputManager::wasReleased(const Button button) const {
   if ((button == Button::NavPrevious || button == Button::Left) && remoteInput.button == RemoteButton::Previous)
     return true;
   if (button == Button::Confirm && homeAction == HomeButtonAction::Confirm) return true;
-  if (button == Button::Back && wasBackGesture()) return true;
+  if (button == Button::Back && (homeAction == HomeButtonAction::Back || wasBackGesture())) return true;
 #if FREEINK_CAP_TOUCH
   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
 #endif

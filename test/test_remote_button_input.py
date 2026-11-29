@@ -54,9 +54,12 @@ harness = r"""
 class GfxRenderer {};
 namespace BoardConfig {
   enum class InputStyle { DigitalButtons, DigitalConfirmPowerHold };
+  constexpr uint8_t PIN_UNASSIGNED = 0xFF;
   struct {
     InputStyle inputStyle = InputStyle::DigitalButtons;
+    struct { uint8_t up = 4, down = 5; } input;
   } ACTIVE;
+  bool hasTouch() { return true; }
   bool x4Pro = false;
   bool isX4Pro() { return x4Pro; }
   bool paperMono = false;
@@ -68,7 +71,7 @@ constexpr unsigned long TOUCH_HELD_OVERRIDE_WINDOW_MS = 250;
 struct CrossPointSettings {
   enum { VIBRATION_OFF, VIBRATION_TOUCH_PAGE };
   POWER_ACTIONS
-  int shortPwrBtn = IGNORE, doublePwrBtn = PWR_FRONTLIGHT;
+  int shortPwrBtn = IGNORE, doublePwrBtn = PWR_FRONTLIGHT, sideChordBtn = IGNORE, sideHoldBtn = IGNORE;
   static bool hasPowerDoubleClick() {
     return BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmPowerHold;
   }

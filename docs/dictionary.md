@@ -28,10 +28,11 @@ The Dictionary setting only appears when at least one usable dictionary folder e
 
 ## Looking Up Words and Phrases
 
-Two ways to start a lookup while reading:
+Ways to start a lookup while reading:
 
 - Open the reader menu (**Confirm**) and choose **Look Up**.
 - Or set **Settings → Controls → Front buttons → Menu long press** to "Dictionary", then hold **Confirm** (~0.4s) on the reading page.
+- On button devices, you can also assign "Dictionary" to a power button click or, where offered, to **Both buttons** or **Hold both buttons** under **Settings → Controls**.
 
 ### Selecting Text
 

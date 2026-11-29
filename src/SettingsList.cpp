@@ -3,6 +3,8 @@
 #include <array>
 #include <utility>
 
+#include "MappedInputManager.h"
+
 void forEachBaseSetting(SettingVisitor visit, void* context) {
   // Load and save walk this list, so every condition here must be fixed before
   // settings load. Runtime probes belong in isHiddenOnDevice().
@@ -192,6 +194,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(buildLongPressMenuSetting());
   if (CrossPointSettings::hasPowerDoubleClick()) emit(buildDoublePowerButtonSetting());
   emit(buildShortPowerButtonSetting());
+  if (MappedInputManager::supportsSideChord()) {
+    emit(buildButtonActionSetting(StrId::STR_SIDE_CHORD_ACTION, &CrossPointSettings::sideChordBtn, "sideChordBtn"));
+    emit(buildButtonActionSetting(StrId::STR_SIDE_HOLD_ACTION, &CrossPointSettings::sideHoldBtn, "sideHoldBtn"));
+  }
   // Always persisted; isHiddenOnDevice() hides it when the IMU probe fails.
   emit(SettingInfo::Enum(StrId::STR_TILT_PAGE_TURN, &CrossPointSettings::tiltPageTurn,
                          {StrId::STR_STATE_OFF, StrId::STR_NORMAL, StrId::STR_INVERTED}, "tiltPageTurn",

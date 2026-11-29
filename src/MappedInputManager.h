@@ -81,6 +81,13 @@ class MappedInputManager {
     resetPowerButtonInput();
   }
   bool suppressPowerAfterRestart() const { return isPowerHeld() && powerButtonInput.suppressesHold(); }
+  // Both side keys can be read at once (separate digital pins, no touch).
+#if FREEINK_MCU_C3
+  // C3 boards read both side keys through one ADC ladder.
+  static constexpr bool supportsSideChord() { return false; }
+#else
+  static bool supportsSideChord();
+#endif
   bool injectRemoteClick(RemoteButton button);
   bool hasRemoteClick() const { return remoteInput.button != RemoteButton::None; }
   bool wasPressed(Button button) const;
@@ -170,6 +177,14 @@ class MappedInputManager {
   bool areSidePageButtonsSwapped() const;
   Labels mapFrontLabels(const char* back, const char* confirm, const char* left, const char* right) const;
   bool mapButton(Button button, bool (HalGPIO::*fn)(uint8_t) const) const;
+  // Physical read with side-chord filtering applied.
+  bool readButton(uint8_t index, bool (HalGPIO::*fn)(uint8_t) const) const;
+#if !FREEINK_MCU_C3
+  void updateSideChord() const;
+  void startSideChord() const;
+#endif
+  // Maps a SHORT_PWRBTN action to this frame's sleep flag or homeAction.
+  void applyButtonAction(uint8_t action) const;
   // SDK edge classification (fui::edgeSwipe) + the shared decode/held-time
   // bookkeeping; the wrappers below give each edge its board meaning.
   bool wasEdgeSwipe(freeink::ui::ScreenEdge edge) const;
@@ -197,4 +212,18 @@ class MappedInputManager {
   mutable unsigned long touchHeldOverrideAt = 0;
   mutable uint16_t longPressFiredButtons = 0;
   mutable uint16_t suppressedReleaseButtons = 0;
+#if !FREEINK_MCU_C3
+  // Pending: a side press is held back while waiting for the other key.
+  // Held: the chord started; both keys stay hidden until released.
+  enum class SideChord : uint8_t { Idle, Pending, Held };
+  mutable SideChord sideChord = SideChord::Idle;
+  mutable uint8_t sidePendingButton = 0;
+  mutable unsigned long sidePendingAt = 0;
+  mutable bool sideReplayPress = false;
+  // Held: when the chord started, and whether its action has run.
+  mutable unsigned long sideChordAt = 0;
+  mutable bool sideChordDone = false;
+  // SHORT_PWRBTN action fired by a side chord this frame.
+  mutable uint8_t sideFrameAction = 0;
+#endif
 };
